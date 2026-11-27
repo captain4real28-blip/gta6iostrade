@@ -133,7 +133,7 @@ details p{margin:8px 0 0;color:var(--soft)}
     <p style="margin:0 0 14px;color:var(--soft);font-size:14px">Они попадут в сообщение с заказом, чтобы продавец сразу знал, как с вами связаться.</p>
     <div class="fields">
       <label>Имя<input id="fName" type="text" autocomplete="given-name" placeholder="Алексей"></label>
-      <label>Telegram или телефон<input id="fContact" type="text" autocomplete="tel" placeholder="@username или +7 900 000-00-00"></label>
+      <input id="fWeb" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"><label>Telegram или телефон<input id="fContact" type="text" autocomplete="tel" placeholder="@username или +7 900 000-00-00"></label>
     </div>
     <p id="fErr" role="alert" style="margin:10px 0 0;color:#e0115f;font-size:14px;font-weight:600;min-height:1em"></p>
   </section>
@@ -228,7 +228,7 @@ details p{margin:8px 0 0;color:var(--soft)}
     const first = box.querySelector('.ed[aria-pressed="true"]') || box.querySelector(".ed");
     setTimeout(() => first && first.focus({ preventScroll: true }), reduce ? 0 : 500);
   });
-  buy.addEventListener("click", async e => {
+  buy.addEventListener("click", e => {
     if (!choice) { e.preventDefault(); msg.textContent = "Сначала выберите издание выше."; return; }
     const fName = document.getElementById("fName"), fContact = document.getElementById("fContact"), fErr = document.getElementById("fErr");
     const n = fName.value.trim(), ct = fContact.value.trim();
@@ -243,13 +243,24 @@ details p{margin:8px 0 0;color:var(--soft)}
     }
     fErr.textContent = "";
     const full = buy.dataset.text + "\nИмя: " + n + "\nКонтакт: " + ct;
-    buy.dataset.full = full;
-    if (SHOP.telegram) buy.href = "https://t.me/" + SHOP.telegram + "?text=" + encodeURIComponent(full);
-    if (!SHOP.telegram) {
+    const sendOrder = (page, item, tgText) => {
       e.preventDefault();
-      try { await navigator.clipboard.writeText(buy.dataset.text); msg.textContent = "Текст заказа скопирован — отправьте его продавцу."; }
-      catch { msg.textContent = "Напишите продавцу: «" + buy.dataset.text + "»"; }
-    }
+      if (buy.dataset.busy) return;
+      buy.dataset.busy = "1"; const old = buy.textContent; buy.textContent = "Отправляем…";
+      const hp = document.getElementById("fWeb");
+      fetch("https://script.google.com/macros/s/AKfycbzfUl-RoEz1GovgFmq2E0n_vWPfX4iKGmpB5t0krk9qO4U3UJCbpRR-q-pMxDWaopkm/exec", { method: "POST", body: JSON.stringify({ page, item, name: n, contact: ct, website: hp ? hp.value : "" }) })
+        .then(r => r.json()).then(res => {
+          if (!res.ok) throw 0;
+          msg.textContent = "✅ Заявка отправлена! Продавец свяжется с вами в ближайшее время.";
+          buy.textContent = "Заявка отправлена";
+        })
+        .catch(() => {
+          msg.innerHTML = "Не удалось отправить автоматически. <a style='color:inherit;text-decoration:underline' target='_blank' rel='noopener' href='https://t.me/cpt4r?text=" + encodeURIComponent(tgText) + "'>Отправить заявку в Telegram</a>";
+          buy.textContent = old;
+        })
+        .finally(() => { delete buy.dataset.busy; });
+    };
+    sendOrder("GTA VI", NAMES[choice] + (SHOP.prices[choice] != null ? " — от " + SHOP.prices[choice] + " ₽" : ""), full);
   });
   ["fName","fContact"].forEach(id => document.getElementById(id).addEventListener("input", ev => { ev.target.setAttribute("aria-invalid","false"); document.getElementById("fErr").textContent = ""; }));
   render();
